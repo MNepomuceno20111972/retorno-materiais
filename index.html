@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      GODMODE - Retorno de Materiais | FONTE OFICIAL v44
+     v44.1: restaurada chapaStamp() (removida por engano na v44, quebrava o salvar).
      v44: LOGIN por matricula + senha (substitui a identificacao so por chapa).
           Senha inicial Oba@12345, troca obrigatoria no 1o acesso, gravada como
           hash SHA-256 em retorno_app/usuarios/{matricula}. Administrador nao ve
@@ -1451,6 +1452,8 @@ function chapaAsk(force){
   if(!sessaoLer()){loginMostrar();return}
   if(force&&confirm('Sair do app? Para lançar de novo será preciso entrar com matrícula e senha.')) loginSair('Você saiu do app.',true);
 }
+// Carimba autoria de criação (quem está logado)
+function chapaStamp(o){const c=chapaAtual();if(c){o.chapa_lancamento=c.mat;o.lancado_por=c.nome;}return o;}
 // Exige login antes de gravar
 function chapaExige(){
   if(sessaoLer())return true;
@@ -4449,5 +4452,5 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) idleRese
 idleReset();
 </script>
 
-<script>console.log("%cGODMODE BUILD-CHECK v44 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
+<script>console.log("%cGODMODE BUILD-CHECK v44.1 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
 </body></html>

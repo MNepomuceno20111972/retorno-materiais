@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- ============================================================
      GODMODE - Retorno de Materiais | FONTE OFICIAL v44
+     v44.2: migracao ProdutiVix grava so os apontamentos novos (update em lotes), corrige WRITE_TOO_BIG.
      v44.1: restaurada chapaStamp() (removida por engano na v44, quebrava o salvar).
      v44: LOGIN por matricula + senha (substitui a identificacao so por chapa).
           Senha inicial Oba@12345, troca obrigatoria no 1o acesso, gravada como
@@ -3800,30 +3801,38 @@ async function pvxSave(S){
   const assin=new Set(atual.apontamentos.map(
     a=>[a.mat,a.data,a.atCod,a.volume].join('|')));
 
-  let add=0;
+  /* v44.2: antes regravava a base INTEIRA com set() e o Firebase recusava
+     (WRITE_TOO_BIG). Agora grava so os apontamentos novos, cada um no seu
+     indice (apontamentos/N), em lotes pequenos via update(). Cadastros
+     (colaboradores, atividades etc.) nao sao mais regravados daqui: a
+     migracao nao altera cadastro e regravar apagaria mudancas feitas no
+     ProdutiVix no meio do caminho. */
+  const novos=[];
   for(const a of (S.apontamentos||[])){
     if(porId.has(a.id))continue;
-    if(assin.has([a.mat,a.data,a.atCod,a.volume].join('|')))continue;
-    atual.apontamentos.push(a);
-    add++;
+    const k=[a.mat,a.data,a.atCod,a.volume].join('|');
+    if(assin.has(k))continue;
+    assin.add(k);
+    novos.push(a);
   }
-
-  /* campos de cadastro seguem o snapshot local; apontamentos, nunca */
-  for(const k of ['colaboradores','atividades','params','ajustes',
-                  'ocorrencias','lojasCustom','vsa']){
-    if(S[k]!==undefined)atual[k]=S[k];
-  }
+  if(!novos.length){console.log('pvxSave: nada novo para gravar.');return;}
 
   let mx=0;
-  for(const a of atual.apontamentos){
+  for(const a of atual.apontamentos.concat(novos)){
     const v=parseInt(String(a.id||'').replace(/\D/g,''),10);
     if(v>mx)mx=v;
   }
-  atual.nId=mx+1;
 
-  await pvxRef().set(atual);
-  console.log('pvxSave: '+add+' novo(s) apontamento(s). Total: '
-              +atual.apontamentos.length);
+  const base=atual.apontamentos.length;
+  const LOTE=500;
+  for(let i=0;i<novos.length;i+=LOTE){
+    const upd={};
+    novos.slice(i,i+LOTE).forEach((a,j)=>{ upd['apontamentos/'+(base+i+j)]=a; });
+    if(i+LOTE>=novos.length) upd['nId']=mx+1;
+    await pvxRef().update(upd);
+  }
+  console.log('pvxSave: '+novos.length+' novo(s) apontamento(s). Total: '
+              +(base+novos.length));
 }
 // matrícula: tira zeros à esquerda; tudo-zero vira '0'; não-numérico em maiúsculo
 function pvxNormMat(m){m=String(m==null?'':m).trim();return (/^\d+$/.test(m))?(m.replace(/^0+/,'')||'0'):m.toUpperCase();}
@@ -4452,5 +4461,5 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) idleRese
 idleReset();
 </script>
 
-<script>console.log("%cGODMODE BUILD-CHECK v44.1 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
+<script>console.log("%cGODMODE BUILD-CHECK v44.2 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
 </body></html>

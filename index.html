@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <!-- ============================================================
      GODMODE - Retorno de Materiais | FONTE OFICIAL v44
+     v44.3: acesso para FLAVIO FERNANDES DOS SANTOS (03101008) e KENNEDY
+            FERNANDES DOS SANTOS (03101049). Tela Usuarios ganhou "Cadastrar
+            colaborador" (matricula, nome, perfil) e Inativar/Reativar, sem
+            mexer no codigo. Cadastro fica em retorno_app/usuarios/{mat}
+            com cad:true. Senha inicial e troca no 1o acesso iguais aos demais.
      v44.2: migracao ProdutiVix grava so os apontamentos novos (update em lotes), corrige WRITE_TOO_BIG.
      v44.1: restaurada chapaStamp() (removida por engano na v44, quebrava o salvar).
      v44: LOGIN por matricula + senha (substitui a identificacao so por chapa).
@@ -244,6 +249,12 @@ tr:hover td{background:#F4F2EA}
 #usrBtn{cursor:pointer;font-size:12px;color:var(--txt);border:1px solid var(--bdr);border-radius:20px;padding:4px 12px;margin-right:10px;display:none}
 .usr-tag{display:inline-block;font-size:11px;font-weight:700;border-radius:20px;padding:2px 9px}
 .usr-ini{background:#FDF0E3;color:#9a4d0a}.usr-ok{background:#E6F4EA;color:#15803d}
+.usr-cad{background:#E8F0FE;color:#1d4ed8;font-weight:600;margin-left:4px}
+.uc-box{border:1px solid var(--bdr);border-radius:12px;padding:12px 14px;margin:0 0 14px;background:var(--card)}
+.uc-tit{font-weight:700;font-size:14px;margin-bottom:8px}
+.uc-grid{display:grid;grid-template-columns:120px 1fr 150px auto;gap:8px;align-items:end}
+.uc-grid .fld{margin:0}.uc-grid .btn{height:40px}
+@media(max-width:640px){.uc-grid{grid-template-columns:1fr}.uc-grid .btn{width:100%;height:48px}}
 </style>
 </head>
 <body>
@@ -932,6 +943,22 @@ tr:hover td{background:#F4F2EA}
     <div class="mh"><span>🔑 Usuários e senhas</span><button class="btn" onclick="$('usrMdl').classList.remove('open')">✕</button></div>
     <div style="padding:14px 18px">
       <p style="font-size:13px;color:var(--mut);margin:0 0 12px;line-height:1.5">A senha de cada pessoa é secreta e não aparece aqui. <b>Resetar</b> volta a senha para a inicial (Oba@12345) e a pessoa cria uma nova no próximo acesso.</p>
+      <div class="uc-box">
+        <div class="uc-tit">➕ Cadastrar colaborador</div>
+        <div class="uc-grid">
+          <div class="fld"><label for="ucMat">Matrícula</label><input id="ucMat" type="text" maxlength="8" autocomplete="off" placeholder="Ex: 03101008"></div>
+          <div class="fld"><label for="ucNome">Nome completo</label><input id="ucNome" type="text" autocomplete="off" placeholder="Como está no RH"></div>
+          <div class="fld"><label for="ucPerfil">Perfil</label><select id="ucPerfil">
+            <option value="conferente">Conferente</option>
+            <option value="operacao" selected>Operação</option>
+            <option value="administrativo">Administrativo</option>
+            <option value="supervisao">Supervisão</option>
+            <option value="admin">Administrador</option></select></div>
+          <button class="btn pri" id="ucBtn" onclick="usrCadastrar()">Cadastrar</button>
+        </div>
+        <div id="ucErr" style="color:var(--red,#D93636);font-size:12px;min-height:16px;margin-top:4px"></div>
+        <div style="font-size:12px;color:var(--mut)">Entra com a senha inicial <b>Oba@12345</b> e cria a dele no primeiro acesso. Se a pessoa também precisa aparecer nas listas de operador/conferente dos lançamentos, isso é outro cadastro.</div>
+      </div>
       <div class="tscroll"><table><thead><tr><th>Nome</th><th>Matrícula</th><th>Perfil</th><th>Senha</th><th>Último acesso</th><th></th></tr></thead><tbody id="usrTb"><tr><td colspan="6" style="text-align:center;color:var(--mut);padding:20px">Carregando…</td></tr></tbody></table></div>
     </div>
   </div>
@@ -1313,9 +1340,31 @@ const USUARIOS=[
   {mat:'03101022',nome:'THIAGO CRISTIANO DE OLIVEIRA',perfil:'conferente'},
   {mat:'03101491',nome:'TIAGO REIS DA SILVA',perfil:'conferente'},
   {mat:'20002304',nome:'ARLUCIO DA SILVA ANDRESA',perfil:'conferente'},
-  {mat:'02201704',nome:'DIEGO DE MELO CARDOSO',perfil:'operacao'}
+  {mat:'02201704',nome:'DIEGO DE MELO CARDOSO',perfil:'operacao'},
+  {mat:'03101008',nome:'FLAVIO FERNANDES DOS SANTOS',perfil:'administrativo'},
+  {mat:'03101049',nome:'KENNEDY FERNANDES DOS SANTOS',perfil:'operacao'}
 ];
-const PERFIL_NOME={admin:'Administrador',supervisao:'Supervisão',conferente:'Conferente',operacao:'Auxiliar de Logística'};
+const PERFIL_NOME={admin:'Administrador',supervisao:'Supervisão',conferente:'Conferente',administrativo:'Administrativo',operacao:'Operação'};
+// v44.3: colaboradores cadastrados pela tela Usuários (gravados no banco com cad:true).
+// Cópia local para a sessão continuar válida ao recarregar a página.
+let USR_CAD=(()=>{try{return JSON.parse(localStorage.getItem('gm_usr_cad'))||[]}catch(e){return []}})();
+function usrCadSalvar(){try{localStorage.setItem('gm_usr_cad',JSON.stringify(USR_CAD))}catch(e){}}
+function usrTodos(){
+  const fixos=new Set(USUARIOS.map(u=>u.mat));
+  return USUARIOS.concat(USR_CAD.filter(u=>u.ativo!==false&&!fixos.has(u.mat)));
+}
+function usrAcha(mat){return usrTodos().find(u=>u.mat===mat)||null}
+function usrDeReg(mat,r){return {mat,nome:String(r.nome||mat),perfil:r.perfil||'operacao',ativo:r.ativo!==false}}
+// atualiza a cópia local a partir do banco (nó pequeno, lido uma vez)
+async function usrSync(reg){
+  try{
+    if(!reg){ if(!(await aguardaDB())) return; reg=(await DB.ref('retorno_app/usuarios').once('value')).val()||{}; }
+    USR_CAD=Object.keys(reg).filter(m=>reg[m]&&reg[m].cad===true).map(m=>usrDeReg(m,reg[m]));
+    usrCadSalvar();
+    if(!sessaoLer()&&localStorage.getItem('gm_sessao')) loginSair('Seu acesso foi desativado. Procure o administrador.');
+  }catch(e){console.warn('usrSync',e)}
+}
+function escU(t){return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 const SENHA_INICIAL='Oba@12345';
 const SESSAO_MIN=5;            // minutos sem uso até fechar
 const USR_NO='retorno_app/usuarios/';
@@ -1326,7 +1375,7 @@ function sessaoLer(){
     const x=JSON.parse(localStorage.getItem('gm_sessao'));
     if(!x||!x.mat) return null;
     if(Date.now()-(x.ult||0) > SESSAO_MIN*60*1000) return null;   // expirou
-    if(!USUARIOS.some(u=>u.mat===x.mat)) return null;              // perdeu o acesso
+    if(!usrAcha(x.mat)) return null;                               // perdeu o acesso
     return x;
   }catch(e){return null}
 }
@@ -1378,13 +1427,19 @@ async function loginEntrar(){
   err.textContent='';
   if(Date.now()<_lgBloqAte){err.textContent='Muitas tentativas. Aguarde '+Math.ceil((_lgBloqAte-Date.now())/1000)+' segundos.';return}
   if(!mat||!senha){err.textContent='Informe a matrícula e a senha.';return}
-  const u=USUARIOS.find(x=>x.mat===mat);
-  if(!u){err.textContent='Esta matrícula não tem acesso ao app. Procure o administrador.';return}
+  const SEM_ACESSO='Esta matrícula não tem acesso ao app. Procure o administrador.';
+  let u=USUARIOS.find(x=>x.mat===mat)||null;
   btn.disabled=true;btn.textContent='Entrando…';
   try{
     if(!(await aguardaDB())){err.textContent='Sem conexão com o banco. Verifique a internet e tente de novo.';return}
     const snap=await DB.ref(USR_NO+mat).once('value');
     const rec=snap.val()||{};
+    if(!u && rec.cad===true){                       // v44.3: cadastrado pela tela Usuários
+      if(rec.ativo===false){err.textContent='Este acesso está inativo. Procure o administrador.';return}
+      u=usrDeReg(mat,rec);
+      USR_CAD=USR_CAD.filter(x=>x.mat!==mat).concat([u]);usrCadSalvar();
+    }
+    if(!u){err.textContent=SEM_ACESSO;return}
     const temSenha=!!rec.hash;
     const ok=temSenha ? (await hashSenha(mat,senha))===rec.hash : senha===SENHA_INICIAL;
     if(!ok){
@@ -1442,6 +1497,7 @@ function loginSair(msg,ok){
   loginMostrar(msg,ok);
 }
 function loginInit(){
+  usrSync();   // v44.3: confere cadastrados/inativados no banco
   if(sessaoLer()){ $('loginBox').classList.remove('on'); chapaBadge(); return; }
   const tinha=!!localStorage.getItem('gm_sessao');
   localStorage.removeItem('gm_sessao');localStorage.removeItem('gm_chapa');
@@ -1470,24 +1526,73 @@ async function usrAbrir(){
   try{
     const snap=await DB.ref('retorno_app/usuarios').once('value');
     const reg=snap.val()||{};
+    usrSync(reg);
     const dt=iso=>{if(!iso)return '—';const d=new Date(iso);return d.toLocaleDateString('pt-BR')+' '+d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})};
-    tb.innerHTML=USUARIOS.map(u=>{
-      const r=reg[u.mat]||{}, propria=!!r.hash&&!r.trocar;
-      return `<tr><td>${u.nome}</td><td>${u.mat}</td><td>${PERFIL_NOME[u.perfil]||u.perfil}</td>
-        <td><span class="usr-tag ${propria?'usr-ok':'usr-ini'}">${propria?'✔ Própria':'⏳ Inicial'}</span></td>
+    const fixos=new Set(USUARIOS.map(u=>u.mat));
+    const cads=USR_CAD.filter(u=>!fixos.has(u.mat)).sort((a,b)=>(b.ativo-a.ativo)||a.nome.localeCompare(b.nome));
+    const bs='padding:4px 12px;font-size:12px';
+    tb.innerHTML=USUARIOS.map(u=>({...u,fixo:true})).concat(cads).map(u=>{
+      const r=reg[u.mat]||{}, propria=!!r.hash&&!r.trocar, inat=u.ativo===false;
+      const acoes=inat
+        ?`<button class="btn" style="${bs}" onclick="usrAtivo('${escU(u.mat)}',true)">Reativar</button>`
+        :`<button class="btn" style="${bs}" onclick="usrReset('${escU(u.mat)}')">Resetar</button>`
+          +(u.fixo?'':` <button class="btn" style="${bs}" onclick="usrAtivo('${escU(u.mat)}',false)">Inativar</button>`);
+      return `<tr${inat?' style="opacity:.55"':''}><td>${escU(u.nome)}${u.fixo?'':' <span class="usr-tag usr-cad">cadastrado</span>'}</td><td>${escU(u.mat)}</td><td>${escU(PERFIL_NOME[u.perfil]||u.perfil)}</td>
+        <td>${inat?'<span class="usr-tag usr-ini">⛔ Inativo</span>':`<span class="usr-tag ${propria?'usr-ok':'usr-ini'}">${propria?'✔ Própria':'⏳ Inicial'}</span>`}</td>
         <td>${dt(r.ultimo_acesso)}</td>
-        <td><button class="btn" style="padding:4px 12px;font-size:12px" onclick="usrReset('${u.mat}')">Resetar</button></td></tr>`;
+        <td style="white-space:nowrap">${acoes}</td></tr>`;
     }).join('');
   }catch(e){tb.innerHTML='<tr><td colspan="6" style="text-align:center;color:var(--red);padding:20px">'+lgErroFb(e)+'</td></tr>';}
 }
 async function usrReset(mat){
   if(!lgAdmin())return;
-  const u=USUARIOS.find(x=>x.mat===mat); if(!u)return;
+  const u=usrAcha(mat); if(!u)return;
   if(!confirm('Resetar a senha de '+u.nome+'?\n\nA senha volta para '+SENHA_INICIAL+' e ele cria uma nova no próximo acesso.'))return;
   const eu=sessaoLer();
   try{
     await DB.ref(USR_NO+mat).update({hash:null,trocar:true,resetado_em:new Date().toISOString(),resetado_por:eu?eu.mat:null});
     ntfy('Senha de '+u.nome.split(' ')[0]+' resetada para a inicial','ok');
+    usrAbrir();
+  }catch(e){ntfy(lgErroFb(e),'er');}
+}
+// v44.3: cadastrar colaborador novo (sem mexer no código)
+async function usrCadastrar(){
+  if(!lgAdmin()){ntfy('Somente administradores.','er');return}
+  const err=$('ucErr'), btn=$('ucBtn');
+  const mat=String($('ucMat').value||'').trim().toUpperCase();
+  const nome=String($('ucNome').value||'').trim().replace(/\s+/g,' ').toUpperCase();
+  const perfil=$('ucPerfil').value;
+  err.textContent='';
+  if(!/^[A-Z0-9]{4,8}$/.test(mat)){err.textContent='Matrícula inválida: use de 4 a 8 letras ou números, sem espaço.';$('ucMat').focus();return}
+  if(nome.length<5||nome.indexOf(' ')<0){err.textContent='Informe o nome completo.';$('ucNome').focus();return}
+  if(!PERFIL_NOME[perfil]){err.textContent='Escolha o perfil.';return}
+  const ja=usrTodos().concat(USR_CAD).find(u=>u.mat===mat);
+  if(ja){err.textContent='Matrícula já cadastrada: '+ja.nome+(ja.ativo===false?' (inativo, use Reativar).':'.');return}
+  if(perfil==='admin'&&!confirm('Dar perfil de ADMINISTRADOR para '+nome+'?\n\nEle poderá cadastrar pessoas e resetar senhas.'))return;
+  const eu=sessaoLer();
+  btn.disabled=true;btn.textContent='Salvando…';
+  try{
+    await DB.ref(USR_NO+mat).update({cad:true,ativo:true,nome,perfil,hash:null,trocar:true,
+      criado_em:new Date().toISOString(),criado_por:eu?eu.mat:null});
+    USR_CAD=USR_CAD.filter(x=>x.mat!==mat).concat([{mat,nome,perfil,ativo:true}]);usrCadSalvar();
+    $('ucMat').value='';$('ucNome').value='';
+    ntfy(nome.split(' ')[0]+' cadastrado. Senha inicial: '+SENHA_INICIAL,'ok');
+    usrAbrir();
+  }catch(e){err.textContent=lgErroFb(e);}
+  finally{btn.disabled=false;btn.textContent='Cadastrar';}
+}
+async function usrAtivo(mat,ativo){
+  if(!lgAdmin())return;
+  const u=USR_CAD.find(x=>x.mat===mat); if(!u){ntfy('Este acesso é fixo no código.','er');return}
+  const eu=sessaoLer();
+  if(!ativo&&eu&&eu.mat===mat){ntfy('Você não pode inativar o seu próprio acesso.','er');return}
+  if(!confirm((ativo?'Reativar':'Inativar')+' o acesso de '+u.nome+'?'+(ativo?'\n\nA senha volta para a inicial.':'\n\nOs lançamentos já feitos continuam no nome dele.')))return;
+  try{
+    const upd={ativo,alterado_em:new Date().toISOString(),alterado_por:eu?eu.mat:null};
+    if(ativo){upd.hash=null;upd.trocar=true;}
+    await DB.ref(USR_NO+mat).update(upd);
+    u.ativo=ativo;usrCadSalvar();
+    ntfy(u.nome.split(' ')[0]+(ativo?' reativado':' inativado'),'ok');
     usrAbrir();
   }catch(e){ntfy(lgErroFb(e),'er');}
 }
@@ -4461,5 +4566,5 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) idleRese
 idleReset();
 </script>
 
-<script>console.log("%cGODMODE BUILD-CHECK v44.2 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
+<script>console.log("%cGODMODE BUILD-CHECK v44.3 OK","color:#15803d;font-weight:bold;font-size:14px");(window.FB_PRONTO||Promise.resolve(false)).then(ok=>console.log(ok?"%cFirebase SDK OK (app/database/auth)":"%cFirebase SDK INCOMPLETO",ok?"color:#15803d;font-weight:bold":"color:#c2410c;font-weight:bold"));</script>
 </body></html>
